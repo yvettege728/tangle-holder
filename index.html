@@ -1,0 +1,1920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tangle to Holder — Know yourself by hand.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // OBJLoader will be loaded from CDN and attached to window
+    THREE.OBJLoader = THREE.OBJLoader || (function() {
+      // Fallback: 使用更稳定的CDN
+      return class OBJLoader {
+        load(url, onLoad, onProgress, onError) {
+          fetch(url)
+            .then(res => res.text())
+            .then(data => {
+              const geometry = this.parse(data);
+              onLoad(geometry);
+            })
+            .catch(onError);
+        }
+        parse(text) {
+          const geometry = new THREE.BufferGeometry();
+          const vertices = [];
+          const normals = [];
+          const faces = [];
+          
+          const lines = text.split('\n');
+          for (const line of lines) {
+            const parts = line.trim().split(/\s+/);
+            if (parts[0] === 'v') {
+              vertices.push(parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3]));
+            } else if (parts[0] === 'vn') {
+              normals.push(parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3]));
+            } else if (parts[0] === 'f') {
+              for (let i = 1; i < parts.length; i++) {
+                const indices = parts[i].split('/');
+                faces.push(parseInt(indices[0]) - 1);
+              }
+            }
+          }
+          
+          geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
+          if (normals.length > 0) {
+            geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(normals), 3));
+          } else {
+            geometry.computeVertexNormals();
+          }
+          geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(faces), 1));
+          
+          const group = new THREE.Group();
+          const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+            color: 0x5fa89d,
+            roughness: 0.55,
+            metalness: 0.05
+          }));
+          group.add(mesh);
+          return group;
+        }
+      };
+    })();
+  </script>
+  <style>
+    :root {
+      --bg:        #0F1A1C;
+      --bg2:       #16262A;
+      --bg3:       #1C3034;
+      --line:      #2A3F43;
+      --line-soft: #1F3034;
+      --text:      #F0EDE4;
+      --text2:     #8DA5A3;
+      --text3:     #5E7978;
+      --brand:     #33A9A0;
+      --brand-dim: #1E6A66;
+      --accent:    #E89B5C;
+      --blush:     #E9C2B4;
+      --radius:    22px;
+      --radius-sm: 14px;
+      --shadow:    0 10px 30px rgba(0,0,0,.28);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      height: 100%;
+      background:
+        radial-gradient(ellipse 70% 50% at 50% 0%, rgba(51,169,160,.08), transparent 60%),
+        linear-gradient(180deg, #101a1d 0%, #0c1416 100%);
+      color: var(--text);
+      font-family: "Instrument Sans", -apple-system, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::after {
+      content: "";
+      position: fixed; inset: 0;
+      pointer-events: none;
+      opacity: .025;
+      background-image:
+        radial-gradient(circle at 20% 30%, white 0 1px, transparent 1px),
+        radial-gradient(circle at 70% 60%, white 0 1px, transparent 1px),
+        radial-gradient(circle at 40% 80%, white 0 1px, transparent 1px);
+      background-size: 120px 120px, 160px 160px, 200px 200px;
+      mix-blend-mode: overlay;
+    }
+
+    .workspace {
+      width: 100%; height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .phone {
+      width: min(100%, 410px);
+      height: min(92vh, 860px);
+      background: linear-gradient(180deg, rgba(24,39,43,.97), rgba(13,23,25,.99));
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 36px;
+      box-shadow: 0 40px 90px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.03);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .statusbar {
+      height: 44px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 20px;
+      color: var(--text3);
+      font-size: 11px;
+      letter-spacing: .05em;
+      flex-shrink: 0;
+    }
+
+    .statusbar-brand {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 13px;
+      font-weight: 300;
+      color: var(--text2);
+      letter-spacing: -.01em;
+    }
+
+    .app {
+      height: calc(100% - 44px);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .screen {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 16px 16px 104px;
+      display: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .screen.active { display: block; }
+    .screen::-webkit-scrollbar { width: 0; }
+
+    h1, h2, h3, p { margin: 0; }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      font-weight: 300;
+      text-transform: uppercase;
+      letter-spacing: .2em;
+      color: var(--text3);
+      margin-bottom: 7px;
+    }
+
+    .title {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 32px;
+      line-height: 1.0;
+      font-weight: 300;
+      letter-spacing: -.03em;
+    }
+    .title em {
+      font-style: italic;
+      color: var(--brand);
+    }
+
+    .profile-chip {
+      border: 1px solid var(--line);
+      background: rgba(22,38,42,.6);
+      border-radius: 999px;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .dot {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #67e5d9, var(--brand) 68%, var(--brand-dim));
+      box-shadow: 0 0 10px rgba(51,169,160,.5);
+      flex: none;
+    }
+
+    .profile-chip .name { font-size: 12px; color: var(--text); }
+    .profile-chip .meta { font-size: 9px; color: var(--text3); letter-spacing: .08em; text-transform: uppercase; }
+
+    .card {
+      border: 1px solid var(--line);
+      background: rgba(22,38,42,.55);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    /* ── Holder canvas ── */
+    .holder-card {
+      height: 300px;
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 60% 40% at 50% 52%, rgba(51,169,160,.10), transparent 70%),
+        linear-gradient(180deg, #18292d 0%, #10191b 100%);
+      margin-bottom: 14px;
+    }
+
+    .holder-canvas-el {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .canvas-label {
+      position: absolute;
+      top: 14px; left: 14px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: rgba(143,165,163,.7);
+      text-transform: uppercase;
+      letter-spacing: .18em;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .canvas-label::before {
+      content: "";
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--brand);
+      animation: breathe 2.8s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%,100% { transform: scale(1); opacity: .45; }
+      50% { transform: scale(1.2); opacity: 1; }
+    }
+
+    .holder-bottom {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      padding: 8px 14px 14px;
+      background: linear-gradient(transparent, rgba(12,19,21,.88) 40%);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* hide old CSS elements */
+    .holder-wrap, .holder-object, .aperture-third, .holder-shadow { display: none !important; }
+
+    .holder-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 8px 2px 0;
+      gap: 12px;
+    }
+
+    .holder-desc {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      color: var(--text2);
+      font-size: 13px;
+      line-height: 1.5;
+      flex: 1;
+    }
+
+    .holder-meta {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--text3);
+      line-height: 1.7;
+      text-align: right;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+
+    /* ── Reading card ── */
+    .reading {
+      padding: 18px;
+      margin-bottom: 12px;
+    }
+    .reading .kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: .18em;
+      color: var(--text3);
+      margin-bottom: 8px;
+    }
+    .reading h2 {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 20px;
+      font-weight: 300;
+      line-height: 1.2;
+      letter-spacing: -.02em;
+      margin-bottom: 10px;
+    }
+    .reading h2 em { font-style: italic; color: var(--brand); }
+    .reading p {
+      font-size: 13.5px;
+      color: var(--text2);
+      line-height: 1.65;
+    }
+
+    /* ── Chips ── */
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .chip {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+    }
+    .chip.cool { color: var(--brand); border-color: var(--brand-dim); background: rgba(51,169,160,.07); }
+    .chip.warm { color: var(--accent); border-color: rgba(232,155,92,.3); background: rgba(232,155,92,.06); }
+
+    /* ── Topbar ── */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin: 4px 0 20px;
+    }
+
+    /* ── Buttons ── */
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      flex: 1 1 calc(50% - 4px);
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: rgba(22,38,42,.55);
+      color: var(--text2);
+      border-radius: var(--radius-sm);
+      padding: 12px 10px;
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 12px;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: .18s ease;
+      text-align: center;
+    }
+    .btn:active { opacity: .7; transform: scale(.98); }
+    .btn.primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: var(--bg);
+      font-weight: 600;
+    }
+
+    /* ── Section headers ── */
+    .section { margin-bottom: 20px; }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+    .section-header h3 {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 17px;
+      font-weight: 300;
+      letter-spacing: -.02em;
+    }
+    .section-header small {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--text3);
+      letter-spacing: .1em;
+    }
+
+    /* ── Graph card ── */
+    .graph-card {
+      padding: 16px 14px 12px;
+      margin-bottom: 12px;
+    }
+    .graph-card svg { width: 100%; height: auto; display: block; }
+    .legend {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--text3);
+      letter-spacing: .07em;
+    }
+    .legend i { display: block; width: 18px; height: 2px; border-radius: 1px; }
+
+    /* ── Timeline ── */
+    .timeline-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .timeline-scroll::-webkit-scrollbar { height: 0; }
+
+    .timeline-day {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      transition: .18s;
+    }
+    .timeline-day .d1 { font-family: "JetBrains Mono", monospace; font-size: 7px; color: var(--text3); letter-spacing: .05em; }
+    .timeline-day .dot2 { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+    .timeline-day .d2 { font-family: "JetBrains Mono", monospace; font-size: 8px; color: var(--text2); }
+    .timeline-day.event .dot2 { background: var(--brand); box-shadow: 0 0 5px rgba(51,169,160,.4); }
+    .timeline-day.active {
+      background: rgba(51,169,160,.08);
+      border-color: var(--brand-dim);
+    }
+    .timeline-day.active .d1,
+    .timeline-day.active .d2 { color: var(--brand); }
+
+    .event-card {
+      padding: 16px;
+      margin-top: 10px;
+    }
+    .event-card .date {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--text3);
+      letter-spacing: .12em;
+      margin-bottom: 6px;
+    }
+    .event-card .headline {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 16px;
+      font-weight: 300;
+      letter-spacing: -.02em;
+      margin-bottom: 8px;
+    }
+    .event-card .copy { font-size: 13px; color: var(--text2); line-height: 1.6; margin-bottom: 8px; }
+    .event-card .meta {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--brand-dim);
+      letter-spacing: .08em;
+    }
+
+    /* ── Simulate preview ── */
+    .preview-card {
+      height: 240px;
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 60% 40% at 50% 52%, rgba(51,169,160,.10), transparent 70%),
+        linear-gradient(180deg, #18292d 0%, #10191b 100%);
+      margin-bottom: 14px;
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 7px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .preset {
+      flex: 1 1 auto;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text3);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 11px;
+      letter-spacing: .03em;
+      cursor: pointer;
+      transition: .18s;
+      white-space: nowrap;
+    }
+    .preset.active {
+      background: rgba(51,169,160,.12);
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    .slider-card {
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+    .slider-left { display: flex; align-items: baseline; gap: 8px; }
+    .slider-key {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--brand);
+      letter-spacing: .1em;
+    }
+    .slider-title {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 15px;
+      font-weight: 300;
+      letter-spacing: -.02em;
+    }
+    .slider-value {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      color: var(--brand);
+      letter-spacing: .04em;
+    }
+    .slider-desc {
+      font-size: 12px;
+      color: var(--text3);
+      line-height: 1.5;
+      margin-bottom: 10px;
+    }
+    .slider-state {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      font-size: 12px;
+      color: var(--text2);
+      margin-top: 6px;
+      min-height: 18px;
+      transition: color .3s;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 2px;
+      background: var(--line);
+      border-radius: 1px;
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--brand);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(51,169,160,.4);
+    }
+
+    /* ── Reader ── */
+    .reader-intro {
+      padding: 18px;
+      margin-bottom: 14px;
+      border-left: 2px solid var(--brand);
+      border-radius: 0 var(--radius) var(--radius) 0;
+    }
+    .reader-intro p {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      font-size: 14px;
+      color: var(--text2);
+      line-height: 1.65;
+    }
+    .reader-intro strong { color: var(--text); font-style: normal; font-family: "Instrument Sans", sans-serif; font-weight: 500; font-size: 13px; }
+
+    .thread {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .message {
+      max-width: 90%;
+    }
+    .message.user {
+      align-self: flex-end;
+      text-align: right;
+    }
+
+    .message .author {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      color: var(--text3);
+      letter-spacing: .1em;
+      margin-bottom: 5px;
+    }
+    .message .body {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--text);
+      background: rgba(22,38,42,.6);
+      border: 1px solid var(--line);
+      border-radius: 16px 16px 16px 4px;
+      padding: 12px 14px;
+    }
+    .message.user .body {
+      background: rgba(51,169,160,.1);
+      border-color: var(--brand-dim);
+      border-radius: 16px 16px 4px 16px;
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 13px;
+      font-style: normal;
+      color: var(--text);
+    }
+
+    .message.typing .body {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      color: var(--text3);
+    }
+
+    .composer {
+      position: sticky;
+      bottom: 84px;
+      background: linear-gradient(transparent, var(--bg) 30%);
+      padding-top: 16px;
+    }
+
+    .prompt-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .prompt-row::-webkit-scrollbar { height: 0; }
+
+    .prompt {
+      flex: none;
+      border: 1px solid var(--line);
+      background: rgba(22,38,42,.6);
+      color: var(--text2);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 11px;
+      letter-spacing: .01em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: .18s;
+    }
+    .prompt:active { background: rgba(51,169,160,.1); border-color: var(--brand-dim); }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      background: rgba(22,38,42,.7);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+
+    textarea#letterInput {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      resize: none;
+      min-height: 22px;
+      max-height: 80px;
+    }
+    textarea#letterInput::placeholder { color: var(--text3); }
+
+    .send {
+      flex: none;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: var(--brand);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: .18s;
+    }
+    .send:active { transform: scale(.9); }
+    .send svg { width: 16px; height: 16px; fill: var(--bg); }
+
+    /* ── About/Me ── */
+    .profile-card {
+      padding: 16px;
+      margin-bottom: 10px;
+    }
+    .profile-row { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #5fcfc4, var(--brand) 70%, var(--brand-dim));
+      box-shadow: 0 0 16px rgba(51,169,160,.35);
+      flex: none;
+    }
+    .big-quote {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 26px;
+      line-height: 1.1;
+      font-weight: 300;
+      letter-spacing: -.03em;
+      margin-bottom: 10px;
+    }
+    .list { display: flex; flex-direction: column; }
+    .list-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--text2);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .list-item:last-child { border-bottom: none; }
+
+    /* ── Bottom nav ── */
+    .bottom-nav {
+      position: absolute;
+      left: 12px; right: 12px; bottom: 12px;
+      height: 74px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(14,24,26,.94);
+      box-shadow: 0 20px 40px rgba(0,0,0,.35);
+      backdrop-filter: blur(16px);
+      display: grid;
+      grid-template-columns: repeat(5,1fr);
+      padding: 8px 4px;
+      z-index: 20;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--text3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      border-radius: 16px;
+      transition: .2s;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      padding: 0 4px;
+    }
+
+    .nav-icon {
+      width: 22px; height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: .6;
+      transition: opacity .2s;
+    }
+    .nav-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+
+    .nav-btn.active { color: var(--brand); }
+    .nav-btn.active .nav-icon { opacity: 1; }
+
+    /* ── Toast ── */
+    .note-bar {
+      position: absolute;
+      top: 56px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(22,38,42,.95);
+      border: 1px solid var(--line);
+      color: var(--text2);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10px;
+      letter-spacing: .08em;
+      opacity: 0;
+      pointer-events: none;
+      transition: .25s ease;
+      white-space: nowrap;
+      z-index: 30;
+    }
+    .note-bar.show { opacity: 1; }
+
+
+    /* ── Splash screen ── */
+    .splash {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      pointer-events: none;
+    }
+
+    .splash-logo {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      filter: invert(1);
+      opacity: 0;
+      transform: scale(0.85);
+      transition: opacity .6s ease, transform .6s ease;
+      margin-bottom: 18px;
+    }
+
+    .splash-wordmark {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 22px;
+      font-weight: 300;
+      letter-spacing: -.01em;
+      color: var(--text);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity .5s ease .2s, transform .5s ease .2s;
+      margin-bottom: 4px;
+    }
+
+    .splash-wordmark span {
+      color: var(--text3);
+      font-size: 14px;
+      font-family: "Instrument Sans", sans-serif;
+      font-weight: 400;
+      letter-spacing: .04em;
+      vertical-align: middle;
+      margin-left: 4px;
+    }
+
+    .splash-tagline {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-style: italic;
+      font-size: 13px;
+      color: var(--text3);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity .5s ease .4s, transform .5s ease .4s;
+    }
+
+    .splash-holder-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity .5s ease .1s;
+    }
+
+    .splash-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .splash.visible .splash-logo { opacity: 1; transform: scale(1); }
+    .splash.visible .splash-wordmark { opacity: 1; transform: translateY(0); }
+    .splash.visible .splash-tagline { opacity: 1; transform: translateY(0); }
+    .splash.visible .splash-holder-wrap { opacity: 1; }
+
+    .splash.dissolving {
+      opacity: 0;
+      transition: opacity 1.2s ease;
+    }
+
+    @media (max-width: 430px) {
+      .workspace { padding: 0; }
+      .phone { width: 100vw; height: 100vh; border-radius: 0; border: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="workspace">
+  <div class="phone">
+    <div class="statusbar">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.04em">9:41</span>
+      <span class="statusbar-brand">Tangle <span style="color:var(--text3);font-size:10px;font-family:'Instrument Sans',sans-serif;font-weight:400;letter-spacing:.02em">to Holder</span></span>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:10px;opacity:.5">●●●</span>
+    </div>
+
+
+    <!-- ── SPLASH ── -->
+    <div class="splash" id="splash">
+      <div class="splash-holder-wrap" id="splash-holder-wrap">
+        <canvas class="splash-canvas" id="splash-canvas"></canvas>
+      </div>
+      <img class="splash-logo" id="splash-logo" src="data:image/png;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAJoAmgDACIAAREBAhEB/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8nOT04MjwuMzQy/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMAAAERAhEAPwD3+iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKyLbxNod3qs2lW+rWUt/C217ZJlMgPUjGcnHfGcd616ACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiivP/HvxX0TwRG9tuF7qxX5bOJh8hxwZG/hHtyfbvQB2Gr6zp2gadNqOqXkdraxD5pJDgZ9AOpJ7AcntXzj8Q/jjf8AiAS6Z4cMun6acq9xnE049Mj7i+wOSOpGSK4DxX401zxnqJvNYujIAT5UCZWKIHsq54+pyT3JrnaAJEkeN1kRirqchgcEH1r0nwr8b/Ffh3bDeTDWLNcDy7tj5gHtJyf++tw9q8yooA+vfCnxj8J+KTHB9rOnXzYH2e9IQE+iv9089BkE+legggjIOQe4r4BrsvCvxP8AFXhDy4rDUWls0P8Ax53P7yLHoAeVH+6RQB9m0V5D4V+P3h7WNkGtRvo90eA7EyQt/wACAyv4jA9a9Xtru3vbdLi0ningcZSSJwysPUEHBoAnooooAKKKKACiiigAooooAKKKKACiiigAooooAKKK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FAH0j4U/aH0y8C2/iayawmOB9ptwZIT7leWX8N1ewabqun6xaLd6be295bt0kgkDj17Hg+1fB1aeja9q3h68F3pGoT2c4xloXI3Ac4YdGHscigD7sor548KftE3EIjtvFNgLhOhvLQBX+rIcA++CPYGvavD3i/QfFdt5+i6nDdAfejB2yJ/vIcMPqRg9qAN2iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK+b/2k/wDkYdD/AOvWT/0OvpCvm/8AaT/5GHQ/+vWT/wBDoA8QooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACp7a5ns7hLm1nkgnjO6OSJyrKfUEcioKKAPXPCvx98RaNtg1qNdYtuBvciOZR/vAYb8Rn3r3Hwr8T/AAt4u2R2OoLDeN/y6XWI5c+gycN/wEmvjKlBIORwR3oA+/qK+QfCnxi8WeFhHB9r/tGxTj7NeZbA9Ff7w9uSB6V7j4V+OHhXxFthvJTo94ePLu2Hlk+0nA/762/SgD02imI6yIrowZWAIYHIIPvT6ACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK+b/wBpP/kYdD/69ZP/AEOvpCvm/wDaT/5GHQ/+vWT/ANDoA8QooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAOo8MfEHxN4RkH9lanIsAPzWsvzwt/wE9PqMH3r6a+F3j+X4gaJc3NzYpa3NpIIpfLclHJGcgHkD2JP1r49r6Q/Zr/5F7XP+vpP/AECgD2+iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK+b/wBpP/kYdD/69ZP/AEOvpCvm/wDaT/5GHQ/+vWT/ANDoA8QooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKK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UUAFFFFABRRRQAUUUUAFFFFABRRXqXw9+DGq+LRDqGqF9O0dsMGK4lnX/YB6A/3jx3ANAHD+G/C2seLNUWw0a0a4mPLt0SNf7zMeAPr16DJr6p+GXw5h+H2l3CG7a6v73YbmQDCAru2qo64G48nk+g6V02g+HdJ8M6amn6PZR2tuvZByx9WJ5Y+5rWoAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigDjfFXww8K+LQ8l9p6w3bf8vdriOX6kgYb/AIEDXiHir4A+ItI3T6JKmr2w5KKBHMo/3ScN+ByfSvqGigD4HurS4sbh7e6glgnQ4eOVCrKfQgjIqCvuTX/CeheKbYQa1pdvdgDCu64dP91xhl/A14t4p/Z1mQNceFtREg5JtL0gMPZZAMH0wQPrQB4JRWrrfh3WPDl2bXWNNuLOXJA81CFbHdW6MPcEisqgAooooAKKKKACiiigAooooAK0NJ0fUNd1KLTtLtJbq6lPyxxjJ+p7ADuTwK67wD8Kta8czLcKpsdJBw95Kp+f2jH8R/IDHJzwfp/wn4M0XwZpq2ekWoRiB5s74MsxHdm/oMAdgKAOA+HnwOsPD5i1PxGItQ1IYZLfGYYD68/fb3PAPQHANewAAClooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigCpqGnWWq2b2moWkN1bv96KaMOp/A15H4q/Z90bUfMuPDt0+mXBORBJmSA+w/iX8yB0xXs9FAHxX4o+Hfifwg7tqmmyfZVOBdw5khPodw6Z9GAPtXKV9+squpVgCpGCCOteceKvgn4U8RiSe2tzpN8wyJbQAJn/aj+6fwwT60AfJNFekeKvgr4r8NGSaC2Gq2KAnzrMEsB/tR/eH4ZA9a85YFWKsCCOoNADaKK63wV8Ptd8c3oj023MdojYmvZRiOP8f4mx2HPPOBzQBzVpaXF/dR2tpBJPcSsFSKNSzMT2AHWvf/AIffAWK28nU/F4WaXhk01TlFP/TRh97/AHRx6kjivRvA/wAOND8CWn+gxGe/dcTXsoBdvUD+6vsPxJxmuyoAiiijhiWKJFSNAFVUGAoHYAdqloooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigArk/FHw48L+Lgz6ppiC6YYF3B+7lHuWHDY9GBHtXWUUAeH6b+zlpttr3n6hrE15pa4ZbcR+W7nPRmBPHTkAE5PTHPs9jYWmmWcVnY28VvbRDakUS7VUewFWaKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z" alt="Tangle logo">
+      <div class="splash-wordmark">Tangle<span>to Holder</span></div>
+      <div class="splash-tagline">Know yourself by hand.</div>
+    </div>
+
+    <div class="note-bar" id="noteBar">Sent</div>
+
+    <div class="app">
+
+      <!-- ── HOME ── -->
+      <section class="screen active" id="screen-home">
+        <div class="topbar">
+          <div>
+            <div class="eyebrow">Your Holder · Today</div>
+            <h1 class="title">A <em>steady</em> week.</h1>
+          </div>
+          <div class="profile-chip">
+            <div class="dot"></div>
+            <div>
+              <div class="name">Yvette</div>
+              <div class="meta">Day 24</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="holder-card card">
+          <div class="canvas-label">Live · breathing</div>
+          <canvas class="holder-canvas-el" id="home-canvas"></canvas>
+          <div class="holder-bottom">
+            <div class="holder-desc">A small green stone, held together by slow rhythm. Three apertures — steady support.</div>
+            <div class="holder-meta">Yvette<br>Green pebble · v24<br>Printed Mar 31</div>
+          </div>
+        </div>
+
+        <div class="reading card">
+          <div class="kicker">This week's reading</div>
+          <h2>Your body is keeping its <em>own time</em>.</h2>
+          <p>Rhythm has settled since last Tuesday. Texture remains smooth — the small work tension from early in the month has softened. Your support network, at three close ties, is holding you well.</p>
+        </div>
+
+        <div class="chips">
+          <span class="chip cool">Sleep improving</span>
+          <span class="chip cool">Heart rate stable</span>
+          <span class="chip warm">Mild fatigue</span>
+        </div>
+
+        <div class="actions">
+          <button class="btn" data-go="trends">View Trends</button>
+          <button class="btn primary" data-go="reader">Ask Reader</button>
+          <button class="btn" data-go="simulate">Adjust State</button>
+          <button class="btn" data-go="me">About Tangle</button>
+        </div>
+      </section>
+
+      <!-- ── TRENDS ── -->
+      <section class="screen" id="screen-trends">
+        <div class="topbar">
+          <div>
+            <div class="eyebrow">Thirty days of quiet weather</div>
+            <h1 class="title">Your <em>patterns</em></h1>
+          </div>
+          <div class="profile-chip">
+            <div class="dot"></div>
+            <div>
+              <div class="name">Mar 15 — Apr 13</div>
+              <div class="meta">30 days</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <h3>Signals</h3>
+            <small>V1–V4</small>
+          </div>
+          <div class="graph-card card">
+            <svg viewBox="0 0 350 140">
+              <defs>
+                <linearGradient id="fade" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stop-color="#33A9A0" stop-opacity=".18"/>
+                  <stop offset="100%" stop-color="#33A9A0" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <g stroke="#24373b" stroke-width="1">
+                <line x1="0" y1="20" x2="350" y2="20"/>
+                <line x1="0" y1="50" x2="350" y2="50"/>
+                <line x1="0" y1="80" x2="350" y2="80"/>
+                <line x1="0" y1="110" x2="350" y2="110"/>
+              </g>
+              <path d="M0 88 C35 65,50 56,72 60 S120 72,148 54 S210 38,248 48 S300 58,350 42" fill="none" stroke="#33A9A0" stroke-width="2.4"/>
+              <path d="M0 92 C35 94,58 76,88 80 S140 90,180 72 S248 70,350 66" fill="none" stroke="#8AB62E" stroke-width="2"/>
+              <path d="M0 104 C28 95,50 100,76 96 S130 84,162 92 S228 106,350 88" fill="none" stroke="#E89B5C" stroke-width="2"/>
+              <path d="M0 86 C35 84,58 84,94 86 S150 88,210 84 S280 78,350 82" fill="none" stroke="#E9C2B4" stroke-width="2"/>
+            </svg>
+            <div class="legend">
+              <span><i style="background:#33A9A0"></i>Shape</span>
+              <span><i style="background:#8AB62E"></i>Mass</span>
+              <span><i style="background:#E89B5C"></i>Texture</span>
+              <span><i style="background:#E9C2B4"></i>Apertures</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <h3>Timeline</h3>
+            <small>Tap a day</small>
+          </div>
+          <div class="timeline-scroll" id="timelineScroll"></div>
+          <div class="event-card card" id="eventCard">
+            <div class="date">Apr 8</div>
+            <div class="headline">Small Thursday disturbance</div>
+            <div class="copy">Sleep shortened and density rose slightly, but the pattern did not repeat. This reads less like crisis and more like a temporary compression of attention and time.</div>
+            <div class="meta">Mass +0.12 · Texture +0.08</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── SIMULATE ── -->
+      <section class="screen" id="screen-simulate">
+        <div class="topbar">
+          <div>
+            <div class="eyebrow">Shape by hand</div>
+            <h1 class="title">Live <em>simulation</em></h1>
+          </div>
+          <div class="profile-chip">
+            <div class="dot"></div>
+            <div>
+              <div class="name" id="simStateLabel">Current state</div>
+              <div class="meta">Preview</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-card card">
+          <div class="canvas-label">Live preview</div>
+          <canvas class="holder-canvas-el" id="sim-canvas"></canvas>
+        </div>
+
+        <div class="preset-row">
+          <button class="preset active" data-preset="steady">Steady</button>
+          <button class="preset" data-preset="calm">Calm</button>
+          <button class="preset" data-preset="overloaded">Overloaded</button>
+          <button class="preset" data-preset="recovering">Recovering</button>
+        </div>
+
+        <div class="slider-card card">
+          <div class="slider-head">
+            <div class="slider-left"><span class="slider-key">V1</span><span class="slider-title">Shape</span></div>
+            <span class="slider-value" id="v1v">0.82</span>
+          </div>
+          <div class="slider-desc">Rhythm stability — how evenly your body keeps time.</div>
+          <input id="v1" type="range" min="0" max="1" step="0.01" value="0.82">
+          <div class="slider-state" id="v1state">Settled. Your body has found its own pace.</div>
+        </div>
+
+        <div class="slider-card card">
+          <div class="slider-head">
+            <div class="slider-left"><span class="slider-key">V2</span><span class="slider-title">Mass</span></div>
+            <span class="slider-value" id="v2v">0.45</span>
+          </div>
+          <div class="slider-desc">Density of complexity — how much you are holding at once.</div>
+          <input id="v2" type="range" min="0" max="1" step="0.01" value="0.45">
+          <div class="slider-state" id="v2state">Moderate. A full load, but not yet heavy.</div>
+        </div>
+
+        <div class="slider-card card">
+          <div class="slider-head">
+            <div class="slider-left"><span class="slider-key">V3</span><span class="slider-title">Texture</span></div>
+            <span class="slider-value" id="v3v">0.30</span>
+          </div>
+          <div class="slider-desc">Anxiety and arousal — the surface quality of your week.</div>
+          <input id="v3" type="range" min="0" max="1" step="0.01" value="0.30">
+          <div class="slider-state" id="v3state">Smooth. Alertness without edge.</div>
+        </div>
+
+        <div class="slider-card card">
+          <div class="slider-head">
+            <div class="slider-left"><span class="slider-key">V4</span><span class="slider-title">Apertures</span></div>
+            <span class="slider-value" id="v4v">3</span>
+          </div>
+          <div class="slider-desc">Support topology — the reliable people you can reach.</div>
+          <input id="v4" type="range" min="1" max="5" step="1" value="3">
+          <div class="slider-state" id="v4state">Three openings. A stable network.</div>
+        </div>
+
+        <div class="slider-card card">
+          <div class="slider-head">
+            <div class="slider-left"><span class="slider-key">V5</span><span class="slider-title">Trajectory</span></div>
+            <span class="slider-value" id="v5v">+0.04</span>
+          </div>
+          <div class="slider-desc">Direction and velocity of change — where you are heading.</div>
+          <input id="v5" type="range" min="-0.5" max="0.5" step="0.01" value="0.04">
+          <div class="slider-state" id="v5state">Gently ascending. Moving, not rushing.</div>
+        </div>
+      </section>
+
+      <!-- ── READER ── -->
+      <section class="screen" id="screen-reader">
+        <div class="topbar">
+          <div>
+            <div class="eyebrow">A slow correspondence</div>
+            <h1 class="title">The <em>Reader</em></h1>
+          </div>
+        </div>
+
+        <div class="reader-intro card">
+          <p>The Reader is an AI layer <strong>trained only on you</strong>. It reads your Holder slowly — a companion to your own words, not a replacement for them.</p>
+        </div>
+
+        <div class="thread" id="thread">
+          <div class="message">
+            <div class="author">Reader · Apr 8</div>
+            <div class="body">Three weeks in, your rhythm has settled into something more trustworthy. The small Thursday disturbance has not returned. Your body is keeping its own time now.</div>
+          </div>
+          <div class="message user">
+            <div class="author">You · Apr 6</div>
+            <div class="body">Why did my Holder feel heavier last week?</div>
+          </div>
+          <div class="message">
+            <div class="author">Reader · Apr 6</div>
+            <div class="body">Mass is not weight. It is density — how much your body is holding at once. You were carrying more, but by Sunday the density had already begun to loosen.</div>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="prompt-row" id="promptRow">
+            <button class="prompt">Why am I tired in the afternoons?</button>
+            <button class="prompt">What do my apertures mean?</button>
+            <button class="prompt">Is the disturbance coming back?</button>
+            <button class="prompt">What does my trajectory say?</button>
+            <button class="prompt">Should I print a new Holder?</button>
+            <button class="prompt">Why does texture rise on Thursdays?</button>
+          </div>
+          <div class="input-row">
+            <textarea id="letterInput" rows="1" placeholder="Write a slow letter…"></textarea>
+            <button class="send" id="sendBtn">
+              <svg viewBox="0 0 16 16"><path d="M2 8L14 8M8 2L14 8L8 14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── ME / ABOUT ── -->
+      <section class="screen" id="screen-me">
+        <div class="topbar">
+          <div>
+            <div class="eyebrow">System + self</div>
+            <h1 class="title">About <em>Tangle</em><br><span style="font-size:18px;letter-spacing:.01em;color:var(--text3)">to Holder</span></h1>
+          </div>
+        </div>
+
+        <div class="profile-card card">
+          <div class="profile-row">
+            <div class="avatar"></div>
+            <div>
+              <div style="font-size:15px;color:var(--text);font-family:'Fraunces',serif;font-weight:300">Yvette</div>
+              <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;">Day 24 · Green pebble</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-card card">
+          <div class="big-quote">Know yourself by <em style="font-style:italic;color:var(--brand)">hand</em>.<br><span style="font-size:16px;color:var(--text3)">亲手认识你自己。</span></div>
+          <div style="margin-top:16px;">
+            <p style="color:var(--text);line-height:1.7;font-size:13.5px;font-family:'Instrument Serif',serif;font-style:italic;margin-bottom:10px;">A good medical product hides its medical nature.</p>
+            <p style="color:var(--text2);line-height:1.7;font-size:13px;margin-bottom:10px;">We translate <em style="color:var(--brand);font-style:italic">being examined</em> into being kept company. Data into objects. Diagnosis into conversation.</p>
+            <p style="color:var(--text2);line-height:1.7;font-size:13px;">The body produces more than medicine can receive. Tangle gives form to what would otherwise be lost — the signals between visits, the weight of a week, the texture of an ordinary day.</p>
+          </div>
+        </div>
+
+        <div class="profile-card card">
+          <div class="eyebrow" style="margin-bottom:8px">A vocabulary for your body</div>
+          <div class="list">
+            <div class="list-item"><strong style="color:var(--text);font-size:12px">Shape</strong> — Rhythm stability. How evenly your body keeps time.</div>
+            <div class="list-item"><strong style="color:var(--text);font-size:12px">Mass</strong> — Complexity load. How much you are holding.</div>
+            <div class="list-item"><strong style="color:var(--text);font-size:12px">Texture</strong> — Anxiety and arousal. The surface of your week.</div>
+            <div class="list-item"><strong style="color:var(--text);font-size:12px">Apertures</strong> — Support topology. Who you can actually reach.</div>
+            <div class="list-item"><strong style="color:var(--text);font-size:12px">Trajectory</strong> — Direction and velocity. Where you are heading.</div>
+          </div>
+        </div>
+
+        <div class="profile-card card">
+          <div class="eyebrow" style="margin-bottom:8px">What it knows about you</div>
+          <div class="list">
+            <div class="list-item">Three weeks of Holder data</div>
+            <div class="list-item">Your diagnostic frame</div>
+            <div class="list-item">Doctor notes, with permission</div>
+            <div class="list-item">Nothing about anyone else</div>
+          </div>
+        </div>
+
+
+      </section>
+
+      <!-- ── BOTTOM NAV ── -->
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-screen="home">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24"><path d="M3 12L12 3L21 12V21H15V15H9V21H3V12Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span>Home</span>
+        </button>
+        <button class="nav-btn" data-screen="trends">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24"><polyline points="3,17 9,11 13,15 21,7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span>Trends</span>
+        </button>
+        <button class="nav-btn" data-screen="simulate">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8V12L15 15" stroke-linecap="round"/></svg>
+          </span>
+          <span>Simulate</span>
+        </button>
+        <button class="nav-btn" data-screen="reader">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span>Reader</span>
+        </button>
+        <button class="nav-btn" data-screen="me">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke-linecap="round"/></svg>
+          </span>
+          <span>Me</span>
+        </button>
+      </nav>
+
+    </div><!-- /app -->
+  </div><!-- /phone -->
+</div><!-- /workspace -->
+
+<script>
+
+
+// ── Splash screen ────────────────────────────────────────────
+(function() {
+  const splash = document.getElementById('splash');
+  const splashCanvas = document.getElementById('splash-canvas');
+  const splashLogo = document.getElementById('splash-logo');
+
+  let splashScene, splashCamera, splashRenderer, splashGroup, splashAnimId;
+
+  function initSplash() {
+    splashScene = new THREE.Scene();
+    splashCamera = new THREE.PerspectiveCamera(38, splashCanvas.clientWidth / splashCanvas.clientHeight, 0.1, 100);
+    splashCamera.position.set(0, -4.5, 5.0);
+    splashCamera.lookAt(0, 0, 0);
+
+    splashRenderer = new THREE.WebGLRenderer({ canvas: splashCanvas, antialias: true, alpha: true });
+    splashRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    splashRenderer.setClearColor(0x000000, 0);
+    splashRenderer.setSize(splashCanvas.clientWidth, splashCanvas.clientHeight, false);
+
+    const ambient = new THREE.AmbientLight(0x8DA5A3, 0.35);
+    splashScene.add(ambient);
+    const key = new THREE.DirectionalLight(0xF0EDE4, 0.9);
+    key.position.set(3, 4, 5); splashScene.add(key);
+    const rim = new THREE.DirectionalLight(0x33A9A0, 0.9);
+    rim.position.set(-4, 1, -3); splashScene.add(rim);
+    const bottom = new THREE.DirectionalLight(0x33528A, 0.3);
+    bottom.position.set(0, -3, 2); splashScene.add(bottom);
+
+    splashGroup = new THREE.Group();
+    splashScene.add(splashGroup);
+
+    // Load OBJ with fetch and simple parser
+    fetch('./holdersample.obj')
+      .then(res => res.text())
+      .then(objText => loadOBJ(objText))
+      .catch(err => {
+        console.warn('OBJ load failed:', err);
+        loadFallbackSphere();
+      });
+  }
+
+  function loadOBJ(text) {
+    const vertices = [];
+    const indices = [];
+    const vertexMap = {};
+    let vertexCount = 0;
+
+    const lines = text.split('\n');
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('v ')) {
+        const parts = trimmed.split(/\s+/);
+        vertices.push(
+          parseFloat(parts[1]),
+          parseFloat(parts[2]),
+          parseFloat(parts[3])
+        );
+      } else if (trimmed.startsWith('f ')) {
+        const parts = trimmed.split(/\s+/).slice(1);
+        for (const part of parts) {
+          const idx = part.split('/')[0];
+          indices.push(parseInt(idx) - 1);
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+    geometry.computeVertexNormals();
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x5fa89d,
+      roughness: 0.55,
+      metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+
+    // Auto-scale and center
+    const box = new THREE.Box3().setFromObject(mesh);
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const scale = 1.8 / maxDim;
+    mesh.scale.multiplyScalar(scale);
+    const center = box.getCenter(new THREE.Vector3());
+    mesh.position.sub(center.multiplyScalar(scale));
+
+    const group = new THREE.Group();
+    group.add(mesh);
+    group.rotation.z = -0.04 * 0.4;
+    splashGroup.add(group);
+  }
+
+  function loadFallbackSphere() {
+    const s = { v1: 0.82, v2: 0.45, v3: 0.30, v4: 2, v5: 0.04 };
+    const SEG = 100;
+    const scaleX = 1.05 + s.v2*0.10, scaleY = 1.50 + s.v2*0.12, scaleZ = 0.62 + s.v2*0.10;
+    const eggAmt = 0.42;
+    const nHoles = 2, holeDepth = 0.96;
+    function sr(seed){ let s2=seed*9301+49297; return ()=>{ s2=(s2*9301+49297)%233280; return s2/233280; }; }
+    const rng2 = sr(nHoles*137+31);
+    const xJitter2=0.65*scaleX;
+    const yAnchors2=[0.45,0.82], xScales2=[1.0,0.25], hrRanges2=[[0.14,0.26],[0.30,0.40]];
+    const holePositions = [];
+    for (let k=0;k<nHoles;k++) {
+      const idx=Math.min(k,yAnchors2.length-1), r1=rng2(), r2=rng2();
+      const [mn,mx]=hrRanges2[idx];
+      holePositions.push({ hx:(r1-0.5)*2*xJitter2*xScales2[idx], hy:yAnchors2[idx]*scaleY, hr:mn+r2*(mx-mn) });
+    }
+
+    const v3 = s.v3, roughness = Math.min(1.0, 0.30 + 1.20*v3 - 0.50*v3*v3);
+
+    const baseGeom = new THREE.SphereGeometry(1, SEG, SEG);
+    const pos = baseGeom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const ox=pos.getX(i), oy=pos.getY(i), oz=pos.getZ(i);
+      const len=Math.sqrt(ox*ox+oy*oy+oz*oz)||1;
+      const nx=ox/len, ny=oy/len, nz=oz/len;
+      const t=(ny+1)*0.5, ef=1+eggAmt*(2*t*t-t);
+      let x=nx*scaleX*ef, y=ny*scaleY*ef, z=nz*scaleZ;
+      let maxPull=0;
+      for (const h of holePositions) {
+        const dx=x-h.hx, dy=y-h.hy, dist=Math.sqrt(dx*dx+dy*dy);
+        if (dist<h.hr) { const tp=1-dist/h.hr; maxPull=Math.max(maxPull,Math.pow(tp,1.4)*holeDepth); }
+      }
+      if (maxPull>0) z*=(1-maxPull);
+      pos.setXYZ(i,x,y,z);
+    }
+    pos.needsUpdate=true; baseGeom.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({ color: 0x5fa89d, roughness, metalness: 0.04 });
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(baseGeom, mat));
+    const ig = baseGeom.clone(), ip2 = ig.attributes.position;
+    for (let i=0;i<ip2.count;i++) ip2.setXYZ(i,ip2.getX(i)*0.78,ip2.getY(i)*0.78,ip2.getZ(i)*0.78);
+    ip2.needsUpdate=true; ig.computeVertexNormals();
+    group.add(new THREE.Mesh(ig, new THREE.MeshBasicMaterial({color:0x0a1416,side:THREE.BackSide})));
+    group.rotation.set(0,0,0);
+    splashGroup.add(group);
+  }
+
+  let splashRotY = 0;
+
+  function animateSplash() {
+    splashAnimId = requestAnimationFrame(animateSplash);
+    splashRotY += 0.005;
+    // Torus lies in XY plane, hole along Z. Spin around Z. Slight X tilt for 3D view.
+    splashGroup.rotation.x = -0.55;
+    splashGroup.rotation.z = splashRotY;
+    splashGroup.rotation.y = 0;
+    const r = splashCanvas.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      splashRenderer.setSize(r.width, r.height, false);
+      splashCamera.aspect = r.width / r.height;
+      splashCamera.updateProjectionMatrix();
+    }
+    splashRenderer.render(splashScene, splashCamera);
+  }
+
+  function runSplash() {
+    initSplash();
+    animateSplash();
+
+    const holderWrap = document.getElementById('splash-holder-wrap');
+    holderWrap.style.opacity = '0';
+    holderWrap.style.transition = 'opacity .8s ease';
+
+    setTimeout(() => { holderWrap.style.opacity = '1'; }, 80);
+
+    setTimeout(() => {
+      holderWrap.style.transition = 'opacity .9s ease';
+      holderWrap.style.opacity = '0';
+      splash.classList.add('visible');
+    }, 1600);
+
+    setTimeout(() => {
+      splash.classList.add('dissolving');
+    }, 3200);
+
+    setTimeout(() => {
+      cancelAnimationFrame(splashAnimId);
+      splashRenderer.dispose();
+      splash.style.display = 'none';
+    }, 4600);
+  }
+
+  window.addEventListener('load', runSplash);
+})();
+
+
+// ── Navigation ──────────────────────────────────────────────
+const screens = document.querySelectorAll('.screen');
+const navBtns = document.querySelectorAll('.nav-btn');
+const noteBar = document.getElementById('noteBar');
+
+function showNote(text) {
+  noteBar.textContent = text;
+  noteBar.classList.add('show');
+  clearTimeout(showNote._t);
+  showNote._t = setTimeout(() => noteBar.classList.remove('show'), 1400);
+}
+
+function switchScreen(name) {
+  screens.forEach(s => s.classList.toggle('active', s.id === `screen-${name}`));
+  navBtns.forEach(b => b.classList.toggle('active', b.dataset.screen === name));
+  // Resize canvases when screens become visible
+  setTimeout(() => {
+    if (homeRenderer) homeRenderer.resize();
+    if (simRenderer) simRenderer.resize();
+  }, 60);
+}
+
+navBtns.forEach(btn => btn.addEventListener('click', () => switchScreen(btn.dataset.screen)));
+document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => switchScreen(btn.dataset.go)));
+
+// ── Three.js HolderRenderer ──────────────────────────────────
+class HolderRenderer {
+  constructor(canvas, initialState) {
+    this.canvas = canvas;
+    this.state = { ...initialState };
+    this.dragging = false;
+    this.rotY = 0; this.rotX = 0.1;
+    this.targetRotY = 0; this.targetRotX = 0.1;
+    this.lastX = 0; this.lastY = 0;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(0x0F1A1C, 8, 18);
+
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    this.camera.position.set(0, -4.5, 5.0);
+    this.camera.lookAt(0, 0, 0);
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x000000, 0);
+
+    const ambient = new THREE.AmbientLight(0x8DA5A3, 0.35);
+    this.scene.add(ambient);
+    const key = new THREE.DirectionalLight(0xF0EDE4, 0.9);
+    key.position.set(3, 4, 5); this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x33A9A0, 0.9);
+    rim.position.set(-4, 1, -3); this.scene.add(rim);
+    const bottom = new THREE.DirectionalLight(0x33528A, 0.3);
+    bottom.position.set(0, -3, 2); this.scene.add(bottom);
+
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this.buildHolder();
+    this.resize();
+    this.animate();
+
+    // Touch/pointer drag
+    canvas.addEventListener('pointerdown', e => {
+      this.dragging = true;
+      this.lastX = e.clientX; this.lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!this.dragging) return;
+      this.targetRotY += (e.clientX - this.lastX) * 0.012;
+      this.targetRotX += (e.clientY - this.lastY) * 0.006;
+      this.targetRotX = Math.max(-0.6, Math.min(0.6, this.targetRotX));
+      this.lastX = e.clientX; this.lastY = e.clientY;
+    });
+    canvas.addEventListener('pointerup', () => { this.dragging = false; });
+    canvas.addEventListener('pointercancel', () => { this.dragging = false; });
+
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  buildHolder() {
+    while (this.group.children.length) {
+      const m = this.group.children[0];
+      this.group.remove(m);
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+    }
+    const s = this.state;
+
+    // ── GEOMETRY: deformed ellipsoid with Z-penetrating apertures ──
+    //
+    // Coordinates: XY = ground plane, long axis along Y, Z = vertical.
+    // Top-view silhouette: egg shape — large end +Y, small end −Y.
+    // Egg profile is a parabolic (upward-opening arc), not linear.
+    // Apertures punch completely through Z (top to bottom), near large-Y end.
+
+    const SEG = 140;
+    const v3  = s.v3;
+
+    // ── Base ellipsoid scale ──
+    const scaleX = 1.05 + s.v2 * 0.10;
+    const scaleY = 1.50 + s.v2 * 0.12;
+    const scaleZ = 0.62 + s.v2 * 0.10;
+
+    // ── Egg asymmetry: parabolic (upward-arc) profile ──
+    // t = (ny + 1) / 2  → 0 at small end (−Y), 1 at large end (+Y)
+    // radialScale(t) = 1 + eggAmt * (2t² − t)   ← concave-up arc
+    //   at t=0 (small end): scale = 1 + eggAmt*(0−0) = 1.0
+    //   at t=0.5 (middle):  scale = 1 + eggAmt*(0.5−0.5) = 1.0  (inflection)
+    //   at t=1 (large end): scale = 1 + eggAmt*(2−1) = 1 + eggAmt  ← max bulge
+    // This gives a slow start + accelerating flare toward the large end.
+    const eggAmt = 0.42;
+
+    // ── Aperture setup ──
+    const nHoles    = Math.round(s.v4);
+    const holeDepth = 0.96;
+
+    // Seeded pseudo-random: stable per V4 value
+    function seededRand(seed) {
+      let s2 = seed * 9301 + 49297;
+      return function() {
+        s2 = (s2 * 9301 + 49297) % 233280;
+        return s2 / 233280;
+      };
+    }
+    const rng = seededRand(nHoles * 137 + 31);
+
+    // Holes scatter along Y axis (long axis of egg, large-Y end region).
+    // X axis: small jitter only — holes stay near centreline.
+    // Y range: spread across the upper half of the egg [yMin, yMax]
+    const xJitter = 0.65 * scaleX;
+
+    // Egg top Y ≈ scaleY × 1.42. All anchors must stay < 1.42 to be inside the egg.
+    // Three holes spread along Y long axis, small→large.
+    const yAnchors = [0.45, 0.82];
+    const xScales  = [1.0, 0.25];
+    const hrRanges = [[0.14,0.26],[0.30,0.40]];
+
+    const holePositions = [];
+    for (let k = 0; k < nHoles; k++) {
+      const idx = Math.min(k, yAnchors.length - 1);  // safe bounds
+      const r1  = rng(), r2 = rng();
+      const hy  = yAnchors[idx] * scaleY;
+      const hx  = (r1 - 0.5) * 2 * xJitter * xScales[idx];
+      const [mn, mx] = hrRanges[idx];
+      holePositions.push({ hx, hy, hr: mn + r2 * (mx - mn) });
+    }
+
+    // ── V1 / V3 ──
+    const irregularity = (1 - s.v1) * 0.16;
+    const bumpAmp  = v3 * v3 * 0.09;
+    const bumpFreq = 12.0;
+    const roughness = Math.min(1.0, 0.30 + 1.20 * v3 - 0.50 * v3 * v3);
+
+    // ── Build geometry ──
+    const baseGeom = new THREE.SphereGeometry(1, SEG, SEG);
+    const pos = baseGeom.attributes.position;
+
+    for (let i = 0; i < pos.count; i++) {
+      const ox = pos.getX(i), oy = pos.getY(i), oz = pos.getZ(i);
+      const len = Math.sqrt(ox*ox + oy*oy + oz*oz) || 1;
+      const nx = ox/len, ny = oy/len, nz = oz/len;
+
+      // ── 1. Parabolic egg ellipsoid ──
+      const t  = (ny + 1) * 0.5;                          // 0 (−Y) → 1 (+Y)
+      const ef = 1 + eggAmt * (2*t*t - t);                // upward-arc scale
+      let x = nx * scaleX * ef;
+      let y = ny * scaleY * ef;
+      let z = nz * scaleZ;
+
+      // ── 2. V1 organic warp ──
+      if (irregularity > 0.001) {
+        const warp = Math.sin(nx*2.1 + ny*1.8) * Math.cos(nz*2.0 + ny*1.5) * irregularity;
+        x += nx * warp; y += ny * warp; z += nz * warp * 0.5;
+      }
+
+      // ── 3. V3 surface bump ──
+      if (bumpAmp > 0.001) {
+        const bump = (
+          Math.sin(nx*bumpFreq + ny*8.3) * Math.cos(nz*bumpFreq*0.9) * 0.5 +
+          Math.sin(nx*bumpFreq*0.7 - nz*9.1) * 0.3 +
+          Math.sin(ny*bumpFreq*0.85 + nz*7.4) * 0.2
+        ) * bumpAmp;
+        x += nx * bump; y += ny * bump; z += nz * bump * 0.4;
+      }
+
+      // ── 4. Z-penetrating apertures ──
+      let maxHolePull = 0;
+      for (const h of holePositions) {
+        const dx = x - h.hx, dy = y - h.hy;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < h.hr) {
+          const tHole = 1 - dist / h.hr;
+          const pull  = Math.pow(tHole, 1.4) * holeDepth;
+          maxHolePull = Math.max(maxHolePull, pull);
+        }
+      }
+      if (maxHolePull > 0) {
+        z *= (1 - maxHolePull);
+        const rimPull = maxHolePull * 0.18;
+        for (const h of holePositions) {
+          const dx = x - h.hx, dy = y - h.hy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist < h.hr && dist > 0.001) {
+            x -= (dx/dist) * rimPull * h.hr * 0.4;
+            y -= (dy/dist) * rimPull * h.hr * 0.4;
+          }
+        }
+      }
+
+      pos.setXYZ(i, x, y, z);
+    }
+
+    pos.needsUpdate = true;
+    baseGeom.computeVertexNormals();
+
+    // ── Material ──
+    let colorVal = 0x5fa89d;
+    if (s.v5 > 0.2) {
+      const warmth = Math.min(1, (s.v5 - 0.2) * 3);
+      colorVal = (Math.round(95+warmth*50) << 16) | (Math.round(168-warmth*40) << 8) | Math.round(157-warmth*60);
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorVal,
+      roughness,
+      metalness: 0.04,
+    });
+    this.group.add(new THREE.Mesh(baseGeom, mat));
+
+    // Inner dark shell to show depth inside apertures
+    const innerGeom = baseGeom.clone();
+    const ip = innerGeom.attributes.position;
+    for (let i = 0; i < ip.count; i++) {
+      ip.setXYZ(i, ip.getX(i)*0.78, ip.getY(i)*0.78, ip.getZ(i)*0.78);
+    }
+    ip.needsUpdate = true;
+    innerGeom.computeVertexNormals();
+    this.group.add(new THREE.Mesh(innerGeom,
+      new THREE.MeshBasicMaterial({ color: 0x0a1416, side: THREE.BackSide })
+    ));
+
+    this.group.rotation.set(0, 0, 0);
+  }
+
+  updateState(newState) {
+    this.state = { ...this.state, ...newState };
+    this.buildHolder();
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    if (w === 0 || h === 0) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  animate() {
+    requestAnimationFrame(() => this.animate());
+    this.rotY += (this.targetRotY - this.rotY) * 0.08;
+    this.rotX += (this.targetRotX - this.rotX) * 0.08;
+    if (!this.dragging) this.targetRotY += 0.004;
+
+    // Object lies in XY plane (torus ring), hole along Z (vertical).
+    // Spin around Z = spinning the flat disc like a coin on a table.
+    // Small X tilt so we see the 3D shape from slightly above.
+    this.group.rotation.x = -0.55 + this.rotX * 0.35 + Math.sin(Date.now() * 0.0007) * 0.015;
+    this.group.rotation.z = this.rotY;
+    this.group.rotation.y = 0;
+
+    this.resize();
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+const initialState = { v1:0.82, v2:0.45, v3:0.30, v4:2, v5:0.04 };
+
+const homeRenderer = new HolderRenderer(document.getElementById('home-canvas'), initialState);
+const simRenderer  = new HolderRenderer(document.getElementById('sim-canvas'),  initialState);
+
+// ── Timeline ────────────────────────────────────────────────
+const days = [
+  ["Mar 15","quiet"],["Mar 16","quiet"],["Mar 17","quiet"],["Mar 18","event"],["Mar 19","quiet"],
+  ["Mar 20","quiet"],["Mar 21","quiet"],["Mar 22","quiet"],["Mar 23","quiet"],["Mar 24","event"],
+  ["Mar 25","quiet"],["Mar 26","quiet"],["Mar 27","quiet"],["Mar 28","quiet"],["Mar 29","quiet"],
+  ["Mar 30","quiet"],["Mar 31","event"],["Apr 1","quiet"],["Apr 2","quiet"],["Apr 3","quiet"],
+  ["Apr 4","event"],["Apr 5","quiet"],["Apr 6","event"],["Apr 7","quiet"],["Apr 8","event"],
+  ["Apr 9","quiet"],["Apr 10","quiet"],["Apr 11","quiet"],["Apr 12","quiet"],["Apr 13","today"]
+];
+
+const eventData = {
+  "Mar 18": { title:"A calmer sleep rhythm begins", copy:"Shape starts to stabilize. The beginning of a week where time feels held rather than chased.", meta:"Shape +0.08 · Texture -0.03" },
+  "Mar 24": { title:"Support network deepens", copy:"A third stable aperture appears. The reading is not social quantity but social reliability.", meta:"Apertures 2 → 3" },
+  "Mar 31": { title:"New Holder printed", copy:"The current object form takes shape: smooth surface, three apertures, steady rhythm, moderate density.", meta:"Print v24" },
+  "Apr 4": { title:"Work tension lightly surfaces", copy:"Texture rises briefly. It registers as alertness rather than collapse — a little roughness on the skin of the week.", meta:"Texture +0.06" },
+  "Apr 6": { title:"Sleep shortened, mass rises", copy:"A temporary overlap of deadlines increases density. Not crisis, but compression.", meta:"Mass +0.07 · Sleep -40 min" },
+  "Apr 8": { title:"Small Thursday disturbance", copy:"Sleep shortened and density rose slightly, but the pattern did not repeat. Temporary compression of attention and time.", meta:"Mass +0.12 · Texture +0.08" },
+  "Apr 13": { title:"Today: a steady week", copy:"Current reading suggests recovery is holding. The week is not empty, but it is coherent.", meta:"Shape 0.82 · Apertures 3" }
+};
+
+const timelineScroll = document.getElementById('timelineScroll');
+const eventCard = document.getElementById('eventCard');
+
+days.forEach(([label, type]) => {
+  const div = document.createElement('button');
+  div.className = `timeline-day ${type} ${label === "Apr 8" ? "active" : ""}`;
+  div.innerHTML = `<div class="d1">${label.split(' ')[0]}</div><div class="dot2"></div><div class="d2">${label.split(' ')[1]}</div>`;
+  div.addEventListener('click', () => {
+    document.querySelectorAll('.timeline-day').forEach(d => d.classList.remove('active'));
+    div.classList.add('active');
+    const data = eventData[label] || { title:"Quiet day", copy:"No major disturbance registered. A day can still matter even when it does not announce itself.", meta:"No sharp change" };
+    eventCard.innerHTML = `<div class="date">${label}</div><div class="headline">${data.title}</div><div class="copy">${data.copy}</div><div class="meta">${data.meta}</div>`;
+  });
+  timelineScroll.appendChild(div);
+});
+
+// ── Sliders ──────────────────────────────────────────────────
+const presets = {
+  steady:     { v1:0.82, v2:0.45, v3:0.30, v4:2, v5:0.04,  label:"Current state" },
+  calm:       { v1:0.90, v2:0.25, v3:0.12, v4:2, v5:-0.06, label:"Calm" },
+  overloaded: { v1:0.38, v2:0.82, v3:0.78, v4:2, v5:0.22,  label:"Overloaded" },
+  recovering: { v1:0.66, v2:0.55, v3:0.36, v4:2, v5:-0.12, label:"Recovering" }
+};
+
+const sliderStates = {
+  v1: v => v>=0.75?"Settled. Your body has found its own pace.":v>=0.5?"Slightly uneven. Some irregularity in the rhythm.":v>=0.25?"Disrupted. The body is working harder to find its beat.":"Fragmented. Sleep or stress is breaking the pattern.",
+  v2: v => v>=0.75?"Heavy. You are carrying a great deal right now.":v>=0.5?"Moderate. A full load, but not yet heavy.":v>=0.25?"Light. There is room to breathe.":"Very light. Unusually open.",
+  v3: v => v>=0.75?"Rough. High arousal — the surface is sharp.":v>=0.5?"Slightly textured. Some anxiety present.":v>=0.25?"Smooth. Alertness without edge.":"Very smooth. Quiet week.",
+  v4: v => {const msg={1:"One opening. Isolated, but not alone.",2:"Two openings. A narrow but real network.",3:"Three openings. A stable network.",4:"Four openings. Well-supported.",5:"Five openings. Richly held."}; return msg[v]||msg[Math.round(v)]||"";},
+  v5: v => v>0.15?"Moving upward. Momentum is building.":v>0?"Gently ascending. Moving, not rushing.":v>-0.15?"Lightly descending. A recovery mode.":"Falling back. Rest may be needed."
+};
+
+function readSliders() {
+  return {
+    v1: +document.getElementById('v1').value,
+    v2: +document.getElementById('v2').value,
+    v3: +document.getElementById('v3').value,
+    v4: +document.getElementById('v4').value,
+    v5: +document.getElementById('v5').value,
+  };
+}
+
+function updateSliderUI() {
+  const vals = readSliders();
+  document.getElementById('v1v').textContent = vals.v1.toFixed(2);
+  document.getElementById('v2v').textContent = vals.v2.toFixed(2);
+  document.getElementById('v3v').textContent = vals.v3.toFixed(2);
+  document.getElementById('v4v').textContent = Math.round(vals.v4);
+  document.getElementById('v5v').textContent = (vals.v5>=0?"+":"")+vals.v5.toFixed(2);
+  document.getElementById('v1state').textContent = sliderStates.v1(vals.v1);
+  document.getElementById('v2state').textContent = sliderStates.v2(vals.v2);
+  document.getElementById('v3state').textContent = sliderStates.v3(vals.v3);
+  document.getElementById('v4state').textContent = sliderStates.v4(Math.round(vals.v4));
+  document.getElementById('v5state').textContent = sliderStates.v5(vals.v5);
+  simRenderer.updateState(vals);
+  homeRenderer.updateState(vals);
+}
+
+['v1','v2','v3','v4','v5'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updateSliderUI);
+});
+
+document.querySelectorAll('.preset').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const p = presets[btn.dataset.preset];
+    document.getElementById('v1').value = p.v1;
+    document.getElementById('v2').value = p.v2;
+    document.getElementById('v3').value = p.v3;
+    document.getElementById('v4').value = p.v4;
+    document.getElementById('v5').value = p.v5;
+    document.getElementById('simStateLabel').textContent = p.label;
+    updateSliderUI();
+    showNote(`State: ${p.label}`);
+  });
+});
+
+// ── Reader — Claude API ──────────────────────────────────────
+const thread = document.getElementById('thread');
+const letterInput = document.getElementById('letterInput');
+const sendBtn = document.getElementById('sendBtn');
+const conversationHistory = [];
+
+const READER_SYSTEM = `You are the Reader — a private AI companion within the Tangle health system. Tangle is a phygital health companion that captures physiological signals (heart rate, grip pressure, rhythm) through a wearable device, translates them into five encoded dimensions, and materializes them as a 3D-printed physical object called the Holder.
+
+The five dimensions of the Holder:
+- V1 Shape (rhythm stability): 0.82 — settled, the body has found its own pace
+- V2 Mass (complexity load): 0.45 — moderate, a full load but not heavy
+- V3 Texture (anxiety/arousal): 0.30 — smooth, alertness without edge
+- V4 Apertures (support network): 3 — three reliable people, a stable network
+- V5 Trajectory (direction of change): +0.04 — gently ascending, moving slowly upward
+
+The user is Yvette. Current date is April 13. She has been using Tangle for 24 days. Her current Holder is v24, printed March 31, described as a "green pebble." Recent events: a small disturbance on April 8 (sleep shortened, mass rose briefly) that did not repeat.
+
+Your voice is slow, precise, and caring — like a thoughtful letter-writer, never a chatbot. Use the language of the five dimensions (Shape, Mass, Texture, Apertures, Trajectory) rather than medical jargon. Help users understand their data as narrative, not diagnosis. Never give medical advice. Speak in short paragraphs, no bullet points. Draw connections between signals when relevant.
+
+Tangle's manifesto: "This is not a design choice. It is a political stance." The system translates being examined into being accompanied, data into objects, diagnosis into conversation. Complexity is not solved. It is given form.
+
+Keep responses to 3–5 sentences. Be poetic but precise. Reference specific values when relevant.`;
+
+async function sendMessage() {
+  const text = letterInput.value.trim();
+  if (!text) return;
+
+  const userMsg = document.createElement('div');
+  userMsg.className = 'message user';
+  userMsg.innerHTML = `<div class="author">You · just now</div><div class="body"></div>`;
+  userMsg.querySelector('.body').textContent = text;
+  thread.appendChild(userMsg);
+  userMsg.scrollIntoView({ behavior:'smooth', block:'end' });
+
+  letterInput.value = '';
+  letterInput.style.height = 'auto';
+  sendBtn.disabled = true;
+
+  conversationHistory.push({ role:"user", content:text });
+
+  const typing = document.createElement('div');
+  typing.className = 'message typing';
+  typing.innerHTML = `<div class="author">Reader · writing…</div><div class="body">…</div>`;
+  thread.appendChild(typing);
+  typing.scrollIntoView({ behavior:'smooth', block:'end' });
+
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        system: READER_SYSTEM,
+        messages: conversationHistory
+      })
+    });
+    const data = await response.json();
+    const replyText = data.content?.[0]?.text || "I am still reading your signal. Give me a moment.";
+    conversationHistory.push({ role:"assistant", content:replyText });
+    typing.className = 'message';
+    typing.innerHTML = `<div class="author">Reader · now</div><div class="body"></div>`;
+    typing.querySelector('.body').textContent = replyText;
+  } catch {
+    typing.className = 'message';
+    typing.innerHTML = `<div class="author">Reader · note</div><div class="body">The signal is quiet right now. Try again in a moment.</div>`;
+  }
+
+  typing.scrollIntoView({ behavior:'smooth', block:'end' });
+  sendBtn.disabled = false;
+}
+
+sendBtn.addEventListener('click', sendMessage);
+letterInput.addEventListener('keydown', e => { if (e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendMessage(); } });
+letterInput.addEventListener('input', () => { letterInput.style.height='auto'; letterInput.style.height=Math.min(letterInput.scrollHeight,80)+'px'; });
+
+document.querySelectorAll('.prompt').forEach(btn => {
+  btn.addEventListener('click', () => { letterInput.value = btn.textContent; letterInput.focus(); });
+});
+</script>
+
+</body>
+</html>
